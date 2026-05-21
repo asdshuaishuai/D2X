@@ -1,228 +1,165 @@
-# Swarm Editor 综合审查报告
+# Swarm Editor 综合审查报告（修正与优化版）
 
-## 报告日期: 2026-03-14 (最新更新)
+## 报告日期: 2026-05-21
 
----
-
-## 一、项目概览
-
-Swarm Editor 是一个多代理协作编辑器，支持群组（Swarm）和团队（Team）两种协作模式，实现了 ACP（Agent Communication Protocol）协议进行代理间通信。
-
-### 技术栈
-- **后端**: Go 1.21+, 支持竞态检测
-- **前端**: React 18 + TypeScript + Zustand + Tailwind CSS
-- **测试框架**: Go testing + Vitest
-- **构建工具**: Vite 8 + Tauri (桌面应用)
+> 本版在前一版增量审查基础上，补充“人机协同，以人为主”的产品设计哲学落地方案，明确 Swarm Editor **不是工作流平台**，而是面向“人统筹、AI执行”的协同编辑器。
 
 ---
 
-## 二、测试覆盖率分析
+## 0) 设计哲学修正（核心）
 
-### 总体覆盖率
-| 指标 | 数值 |
-|------|------|
-| **UI 总覆盖率** | 99.69% |
-| **UI 分支覆盖率** | 94.28% |
-| **Go 测试** | 11个包全部通过 (竞态检测) |
-| **UI 测试数量** | 359 个测试 |
+### 0.1 定位声明（必须固化）
+- **不是**工作流平台（不以流程编排/节点拖拽自动化为中心）。
+- **是**“人机协同”编辑器（以代码编辑、上下文理解、任务执行和审查反馈为中心）。
 
-### Go 包测试状态 (全部通过)
-- internal/acp
-- internal/agent
-- internal/config
-- internal/llm
-- internal/mcp
-- internal/pair
-- internal/swarm
-- internal/team
-- pkg/rpc
-- pkg/storage
-- pkg/utils
+### 0.2 角色分工（人主导，AI执行）
+- **人（主导者）**：
+  - 负责全局统筹、创新、架构/产品设计、方向引导、结果审查与决策。
+  - 不以“亲自编码”为主要价值来源。
+- **AI Agent（执行者）**：
+  - 强化编码、测试、审查、汇报、工具调用、动态执行能力。
+  - 弱化“独立构思产品方向与业务设计”的权重，优先执行“人给定目标”。
 
-### UI 组件覆盖率详情
-
-| 组件 | 覆盖率 | 分支覆盖率 | 未覆盖行 |
-|------|--------|------------|----------|
-| App.tsx | 100% | 100% | - |
-| AgentPanel.tsx | 100% | 100% | - |
-| Sidebar.tsx | 100% | 100% | - |
-| StatusBar.tsx | 100% | 100% | - |
-| MainLayout.tsx | 100% | 100% | - |
-| AgentConfigPanel.tsx | 98.27% | 90.9% | 103 (defensive code) |
-| EditorPanel.tsx | 100% | 100% | - |
-| SettingsPanel.tsx | 100% | 100% | - |
-| SwarmCoordinatorPanel.tsx | 100% | 92.45% | 131-142, 153 (defensive code) |
-| SwarmPanel.tsx | 100% | 100% | - |
-| TeamPanel.tsx | 100% | 100% | - |
-| appStore.ts | 100% | 84.61% | 72-73, 131, 150 (defensive code) |
-
-### Go 包覆盖率详情
-
-| 包 | 覆盖率 | 说明 |
-|----|--------|------|
-| internal/llm | 100.0% | 完全覆盖 |
-| internal/team | 100.0% | 完全覆盖 |
-| internal/agent | 98.2% | 近乎完全覆盖 |
-| internal/mcp | 98.3% | 近乎完全覆盖 |
-| pkg/utils | 95.7% | 高覆盖率 |
-| internal/pair | 93.5% | 高覆盖率 |
-| pkg/storage | 90.6% | 高覆盖率 |
-| internal/config | 88.9% | 高覆盖率 |
-| pkg/rpc | 87.6% | 高覆盖率 |
-| internal/swarm | 84.6% | 包含集成级代码 |
-| internal/acp | 81.8% | 包含集成级代码 |
-
-#### Go 未覆盖函数分析 (集成级代码)
-
-以下函数需要实际进程启动和 ACP 协议通信，无法进行单元测试：
-
-| 函数 | 文件:行 | 覆盖率 | 原因 |
-|------|---------|--------|------|
-| `initializeAgent` | connection.go:219 | 0% | 需要实际 ACP 客户端握手 |
-| `handleNotification` | server.go:292 | 0% | 空函数，为未来通知预留 |
-| `executeTask` | scheduler.go:454 | 0% | 需要实际代理连接执行任务 |
-| `executeOnAgent` | scheduler.go:553 | 0% | 需要实际 ACP 会话和提示发送 |
-| `executeOnWorker` | coordinator.go:453 | 0% | 需要实际代理连接执行任务 |
-| `decomposeWithCoordinator` | scheduler.go:631 | 0% | 需要 LLM 调用分解任务 |
-
-**说明**: 这些函数涉及进程管理和网络通信，应通过集成测试或端到端测试覆盖。
+### 0.3 产品原则
+1. **人定义目标，AI负责落地**（Goal-first, Execute-fast）。
+2. **人做方向判断，AI做工程闭环**（代码→测试→审查→报告）。
+3. **可验证优先于可描述**（每个 AI 结果必须附测试/证据）。
+4. **协同优先于自动化炫技**（避免演化为流程编排平台）。
 
 ---
 
-## 三、构建状态
+## 1) 安全性审查
 
-### Go 构建
-| 命令 | 状态 |
-|------|------|
-| `make test-race` | ✅ PASS |
-| `make vet` | ✅ PASS |
-| `make lint` | ✅ PASS |
-| `make build` | ✅ PASS |
+### 优点
+- WebSocket 支持可选 Token 鉴权，兼容 `Authorization: Bearer` 与 query token，并使用常量时间比较，具备基础抗时序攻击能力。
+- WebSocket 设置 1MB `ReadLimit`，配合读超时/心跳，具备基础抗资源耗尽能力。
+- 文件系统访问存在工作区边界校验（越界返回 unauthorized），可降低路径穿越风险。
 
-### UI 构建
-| 命令 | 状态 |
-|------|------|
-| `npm run test` | ✅ 353/353 PASS |
-| `npm run build` | ✅ PASS |
-| `npx tsc --noEmit` | ✅ PASS |
+### 风险与建议（结合“人主导”理念）
+- `AllowedOrigins` 为空时策略偏宽松：建议在生产模式下**强制非空**，并将其纳入“启动阻断条件”。
+- 鉴权默认可选：建议生产环境默认强制 token，并在 UI 中向“统筹者（人）”展示安全基线状态。
+- 建议新增“安全态势卡片”：将鉴权、来源校验、权限策略状态可视化，便于人快速决策。
 
 ---
 
-## 四、未覆盖代码分析
+## 2) 代码规范性审查
 
-### 防御性代码 (无需测试)
+### 现状
+- Go API 错误码与类型化错误工具（`IsNotFound` 等）清晰，错误语义一致性较好。
+- 前端 WebSocket 客户端具备超时、重连、队列、错误类型化，工程化程度较高。
 
-#### 1. AgentConfigPanel.tsx 行 89, 95
-```typescript
-// 行 89: 不可达 - agent 总是存在于列表中
-if (!agent) {
-  throw new Error('Agent not found')
-}
-// 行 95: catch 分支需要 throw 才能触发
-} catch {
-  setAgentStatuses((prev) => new Map(prev).set(agentId, 'error'))
-}
-```
-**说明**: 按钮点击时 agent 已存在于列表中，此检查为防御性代码。
-
-#### 2. SwarmCoordinatorPanel.tsx 行 131-142, 153
-```typescript
-// else 分支：修改的任务不是当前选中的任务
-setSelectedTask((prev) =>
-  prev?.id === taskId ? { ...prev, status: 'running' } : prev
-)
-```
-**说明**: UI 设计上只能对选中任务执行操作，此分支无法通过正常 UI 触发。
-
-#### 3. appStore.ts 行 122-123
-```typescript
-} catch (error) {
-  console.error('Failed to initialize:', error)
-  // ...
-}
-```
-**说明**: 当前 initialize 函数中的 try 块不会抛出异常，此代码为未来后端集成准备。
+### 问题与修正
+- 仓库存在 `internal/api/handler.go.bak` 备份文件，建议清理，避免污染检索、静态检查与审计结果。
+- 建议引入“审查报告模板化”与“证据链标准化”：
+  - 每项结论必须绑定命令输出或代码位置。
+  - AI 生成的审查结论需自动分级（事实/推断/建议）。
 
 ---
 
-## 五、已实现功能
+## 3) 功能实现程度审查
 
-### 1. ✅ 代理连接测试功能
-- 状态跟踪 (idle → testing → connected)
-- 视觉反馈 (spinner + 状态指示器)
-- 异步处理 (1.5秒延迟模拟)
+### 当前判断
+- Phase 1~4 基础能力基本具备（通信、Agent 协调、LSP、MCP、编辑基础设施）。
+- Phase 5（内联补全）仍在进行中，关键体验闭环尚未完成（Tab completion / Ghost text）。
 
-### 2. ✅ 群组持久化
-- Swarm 数据持久化到 localStorage
-- Team 数据持久化到 localStorage
-- 应用初始化时加载持久化数据
-- 提供 clearPersistedData 方法清除数据
-
-### 3. ✅ 任务执行功能
-- Start 按钮功能 (pending → running)
-- Pause 按钮功能 (running → pending)
-- Cancel 按钮功能 (running → failed)
-- 进度自动更新 (running 任务每秒 +10%)
-- 自动完成 (进度达到 100% 时自动变为 completed)
+### 与“人机协同”哲学的缺口
+当前系统功能更偏“能力堆栈齐全”，但“人主导- AI执行”的流程闭环仍可加强：
+1. 人下达“目标/约束/验收标准”的结构化入口仍需强化。
+2. AI 执行结果到“可审查、可回滚、可验真”的链路仍可做深。
+3. 缺少“人只看决策摘要、证据和风险”的高层视图统一入口。
 
 ---
 
-## 六、技术债务
+## 4) 前后端映射可靠度审查
 
-### 1. Vite 警告 ✅ (已配置 oxc，等待 Vite 8 迁移)
-```
-esbuild option was specified by "vite:react-babel" plugin.
-This option is deprecated, please use `oxc` instead.
-```
-**当前状态:**
-- 已在 `vite.config.ts` 添加 `oxc: { jsx: 'automatic' }` 配置
-- 警告来自 `@vitejs/plugin-react` 插件内部，不是我们的配置
-- Vitest 4.1.0 内部使用 Vite 8.0.0，项目使用 Vite 5.4.21
-- 升级到 Vite 8 后此警告将自动消失
+### 结论
+总体“中高可靠”，但建议进入“协议治理阶段”。
 
-### 2. TypeScript 类型完善
-- 为 `CoordinationTask` 添加更严格的类型定义
-- 考虑使用 `zod` 进行运行时类型验证
+### 依据
+- 前后端错误码对齐（`-32700 ~ -32007`）。
+- 请求/响应结构一致（`id/method/params` ↔ `id/result/error`）。
+- 前端保留兼容字段（如 `status/state`、`sessionId/id`）可缓冲迭代。
 
-### 3. NPM 安全漏洞 (需 Vite 8 升级)
-| 依赖 | 漏洞 | 严重性 | 解决方案 |
-|------|------|--------|----------|
-| DOMPurify 3.1.3-3.3.1 | XSS | 中等 | ⚠️ 间接依赖 (monaco-editor) |
-| esbuild <=0.24.2 | 开发服务器 | 中等 | ✅ 已修复 (Vite 8) |
-
-**说明**: esbuild 漏洞已通过升级到 Vite 8 修复。DOMPurify 漏洞来自 monaco-editor 的传递依赖。
+### 优化方向
+- 制定协议版本化策略（如 `apiVersion` + 能力协商），避免兼容字段长期膨胀。
+- 将“映射一致性检查”纳入 CI：自动对比 TS 接口与 Go DTO 的字段漂移。
 
 ---
 
-## 七、统计信息
+## 5) 开发进度置信度审查
 
-| 类别 | 数量 |
-|------|------|
-| 高优先级问题 | 0 |
-| 中优先级问题 | 0 |
-| 低优先级问题 | 0 (防御性代码) |
-| 技术债务 | 1 (DOMPurify 间接依赖) |
-| **UI 测试数量** | **359** |
-| **Go 测试数量** | **871** |
-| **UI 覆盖率** | **99.69%** |
-| **Go 总覆盖率** | **88.7%** |
+### 置信度评级
+- **功能落地置信度：0.80（中高）**
+- **质量稳定性置信度：0.64（中）**
+
+### 依据
+- 路线图更新到 2026-05-17，方向明确。
+- 全量 `go test ./...` 当前失败，集中在 `internal/swarm` 的权限语义测试：
+  - `TestCheckpointStore_Save_ReadOnlyDir`
+  - `TestCheckpointStore_Save_RenameToReadOnlyDir`
+  - `TestCheckpointStore_Save_CreateTempFail_NoPermission`
+  - `TestCheckpointStore_Save_SequenceIncrementsOnFailure`
+  - `TestDLQ_Add_ReadOnlyDir`
+
+### 修正方案
+- 将此类测试改造为“环境能力探测 + 条件跳过”，避免容器权限模型差异导致误报。
+- 引入 mock FS 层做权限场景稳定复现，降低 CI 波动。
 
 ---
 
-## 八、远程仓库
+## 6) UI 设计效果审查（面向人主导）
 
-`git@gitee.com:skyRules/d2x-editer.git`
+### 正向评价
+- 组件颗粒度好，覆盖了编辑、会话、协同、可视化等复杂场景。
+- 有可访问性意识（如辅助说明入口）。
+
+### 关键优化（围绕“人弱编码、强统筹”）
+1. **统筹控制台（Human Control Tower）**
+   - 聚合：目标、进度、风险、阻塞、验收状态、回滚入口。
+   - 让人不必深入代码细节即可做方向决策。
+2. **执行证据面板（AI Evidence Panel）**
+   - 每次 AI 执行必须附：变更摘要、测试结果、失败原因、建议下一步。
+3. **决策优先交互**
+   - UI 默认先展示“是否可发布/是否可合并/风险等级”，而不是原始日志。
 
 ---
 
-## 九、下一步行动
+## 7) 总体修正与优化方案（可执行版）
 
-1. [x] 解决 AgentConfigPanel 测试问题 ✅
-2. [x] 完善 SwarmCoordinatorPanel 进度更新测试 ✅
-3. [x] 实现代理连接测试功能 ✅
-4. [x] 实现群组持久化 ✅
-5. [x] 实现任务执行功能 ✅
-6. [x] 更新 Vite 配置使用 oxc ✅
-7. [x] 升级到 Vite 8 以消除 esbuild 弃用警告和修复安全漏洞 ✅
-8. [ ] 实现实际的后端连接和 ACP 协议
-9. [ ] 添加集成测试覆盖 Go 集成级函数
+### P0：定位与边界（1周内）
+- 在文档与 UI 文案统一声明：本产品是“人机协同编辑器”，非工作流平台。
+- 弱化“流程编排”叙事，强化“目标驱动执行 + 可验证交付”。
+
+### P1：能力重心重排（2~3周）
+- **强化 AI 工具执行能力**：编码、测试、静态检查、回归验证、报告自动化。
+- **弱化 AI 方案主导能力**：默认不自主做产品设计，仅在用户授权时提供方案备选。
+- **强化人统筹能力**：新增目标定义模板（目标/约束/验收/风险偏好）。
+
+### P1：工程闭环增强（并行）
+- 新增“任务完成定义 DoD”：
+  - 代码变更 + 自动化测试 + 风险说明 + 可回滚说明 + 审查摘要。
+- 引入“失败可解释”标准：任何失败必须自动生成可操作修复建议。
+
+### P2：协议与质量治理（1个月）
+- 协议版本化与兼容字段下线计划。
+- 建立前后端 schema 漂移检查。
+- 修复/改造 `internal/swarm` 脆弱权限测试，恢复主干稳定绿灯。
+
+---
+
+## 8) 面向该理念的验收指标（建议纳入路线图）
+
+1. **Human Decision Efficiency（HDE）**：人完成一次“任务指派→结果决策”的平均时长。
+2. **AI Execution Closure Rate（AECR）**：AI 一次执行完成“编码+测试+报告”闭环比例。
+3. **Evidence Completeness Score（ECS）**：AI 结果证据完整度（测试、日志、diff、风险）。
+4. **Rollback Readiness（RR）**：变更可回滚覆盖率。
+5. **Protocol Drift Incidents（PDI）**：前后端字段漂移引发问题次数。
+
+---
+
+## 9) 结论
+
+Swarm Editor 下一阶段应从“功能扩张”转向“协同范式收敛”：
+- **人负责方向与决策，AI负责工程执行与验证**；
+- **编辑器是协同决策与执行闭环平台，不是流程编排平台**；
+- 以可验证交付为第一原则，构建“高执行力 AI + 高统筹力人”的协同系统。
